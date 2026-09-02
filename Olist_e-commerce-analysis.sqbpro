@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8"?><sqlb_project><db path="C:/Users/furqa/Downloads/Olist_analysis.db" readonly="0" foreign_keys="1" case_sensitive_like="0" temp_store="0" wal_autocheckpoint="1000" synchronous="2"/><attached/><window><main_tabs open="structure browser pragmas query" current="3"/></window><tab_structure><column_width id="0" width="300"/><column_width id="1" width="0"/><column_width id="2" width="100"/><column_width id="3" width="2031"/><column_width id="4" width="0"/><expanded_item id="0" parent="1"/><expanded_item id="1" parent="1"/><expanded_item id="2" parent="1"/><expanded_item id="3" parent="1"/></tab_structure><tab_browse><table title="customers" custom_title="0" dock_id="1" table="4,9:maincustomers"/><dock_state state="000000ff00000000fd0000000100000002000003b000000372fc0100000001fb000000160064006f0063006b00420072006f00770073006500310100000000000003b00000011700ffffff000002980000000000000004000000040000000800000008fc00000000"/><default_encoding codec=""/><browse_table_settings><table schema="main" name="customers" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="263"/><column index="2" value="263"/><column index="3" value="159"/><column index="4" value="207"/><column index="5" value="99"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table><table schema="main" name="master_table" show_row_id="0" encoding="" plot_x_axis="" unlock_view_pk="_rowid_" freeze_columns="0"><sort/><column_widths><column index="1" value="263"/><column index="2" value="87"/><column index="3" value="88"/><column index="4" value="152"/><column index="5" value="132"/><column index="6" value="97"/><column index="7" value="82"/><column index="8" value="223"/><column index="9" value="99"/><column index="10" value="93"/><column index="11" value="77"/><column index="12" value="79"/><column index="13" value="112"/><column index="14" value="300"/><column index="15" value="199"/><column index="16" value="95"/></column_widths><filter_values/><conditional_formats/><row_id_formats/><display_formats/><hidden_columns/><plot_y_axes/><global_filter/></table></browse_table_settings></tab_browse><tab_sql><sql name="SQL 1*">DROP TABLE IF EXISTS master_table;
+
+CREATE TABLE master_table AS
+
+WITH order_base AS (
+    SELECT
+        o.order_id,
+        o.customer_id,
+        o.order_status,
+        DATE(o.order_purchase_timestamp) AS order_date,
+        DATE(o.order_delivered_customer_date) AS delivery_date,
+        DATE(o.order_estimated_delivery_date) AS estimated_delivery_date,
+        CAST(JULIANDAY(o.order_delivered_customer_date) - 
+        JULIANDAY(o.order_purchase_timestamp) AS INTEGER) AS delivery_days,
+        CAST(JULIANDAY(o.order_delivered_customer_date) - 
+        JULIANDAY(o.order_estimated_delivery_date) AS INTEGER) AS delivery_vs_estimate
+    FROM orders o
+    WHERE o.order_status = 'delivered'
+),
+
+order_value AS (
+    SELECT
+        order_id,
+        ROUND(SUM(price), 2) AS order_revenue,
+        ROUND(SUM(freight_value), 2) AS freight_cost,
+        COUNT(order_item_id) AS items_count
+    FROM order_items
+    GROUP BY order_id
+),
+
+customer_info AS (
+    SELECT
+        customer_id,
+		customer_unique_id,
+        customer_city,
+        customer_state
+    FROM customers
+),
+
+review_info AS (
+    SELECT
+        order_id,
+        AVG(review_score) AS avg_review_score
+    FROM reviews
+    GROUP BY order_id
+),
+
+payment_info AS (
+    SELECT
+        order_id,
+        payment_type,
+        ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY payment_value DESC) AS rn
+    FROM order_payments
+),
+
+product_info AS (
+    SELECT
+        i.order_id,
+        t.product_category_name_english AS category_name,
+        CASE 
+            WHEN t.product_category_name_english IN 
+                ('electronics','small_appliances','small_appliances_home_oven_and_coffee',
+                 'telephony','fixed_telephony','tablets_printing_image','computers',
+                 'computers_accessories','consoles_games','audio','cine_photo',
+                 'home_appliances','home_appliances_2') THEN 'Electronics &amp; Technology'
+            WHEN t.product_category_name_english IN 
+                ('fashio_female_clothing','fashion_male_clothing','fashion_bags_accessories',
+                 'fashion_shoes','fashion_underwear_beach','fashion_sport',
+                 'luggage_accessories','watches_gifts') THEN 'Fashion &amp; Accessories'
+            WHEN t.product_category_name_english IN 
+                ('furniture_decor','furniture_living_room','furniture_bedroom',
+                 'furniture_mattress_and_upholstery','office_furniture',
+                 'kitchen_dining_laundry_garden_furniture','bed_bath_table','housewares',
+                 'home_confort','home_comfort_2','air_conditioning') THEN 'Home &amp; Furniture'
+            WHEN t.product_category_name_english IN 
+                ('construction_tools_construction','costruction_tools_tools',
+                 'costruction_tools_garden','construction_tools_lights',
+                 'construction_tools_safety','home_construction','signaling_and_security',
+                 'garden_tools') THEN 'Construction &amp; Tools'
+            WHEN t.product_category_name_english IN 
+                ('food','food_drink','drinks','la_cuisine') THEN 'Food &amp; Beverages'
+            WHEN t.product_category_name_english IN 
+                ('sports_leisure','cool_stuff','musical_instruments','music',
+                 'cds_dvds_musicals','dvds_blu_ray') THEN 'Sports &amp; Leisure'
+            WHEN t.product_category_name_english IN 
+                ('health_beauty','perfumery','diapers_and_hygiene') THEN 'Beauty &amp; Personal Care'
+            WHEN t.product_category_name_english IN 
+                ('books_technical','books_general_interest','books_imported','stationery',
+                 'art','arts_and_craftmanship') THEN 'Books &amp; Stationery'
+            WHEN t.product_category_name_english IN 
+                ('baby','toys','fashion_childrens_clothes','party_supplies',
+                 'christmas_supplies') THEN 'Baby &amp; Kids'
+            WHEN t.product_category_name_english IN 
+                ('agro_industry_and_commerce','flowers','garden_tools') THEN 'Garden &amp; Agriculture'
+            WHEN t.product_category_name_english = 'auto' THEN 'Automotive'
+            WHEN t.product_category_name_english IN 
+                ('industry_commerce_and_business','market_place','security_and_services',
+                 'pet_shop') THEN 'Business &amp; Services'
+            ELSE 'Other'
+        END AS category_group,
+        ROW_NUMBER() OVER (PARTITION BY i.order_id ORDER BY i.price DESC) AS rn
+    FROM order_items i
+    LEFT JOIN products p ON i.product_id = p.product_id
+    LEFT JOIN translation t ON p.product_category_name = t.product_category_name
+)
+
+SELECT
+    ob.order_id,
+    ob.order_date,
+    ob.delivery_days,
+    ob.estimated_delivery_date,
+    ob.delivery_vs_estimate,
+    CASE
+        WHEN ob.delivery_date IS NULL THEN 'Not Delivered'
+        WHEN ob.delivery_vs_estimate &lt; 0 THEN 'Early'
+        WHEN ob.delivery_vs_estimate = 0 THEN 'On Time'
+        ELSE 'Late'
+    END AS delivery_status,
+    ob.order_status,
+	ci.customer_unique_id
+    ci.customer_city,
+    ci.customer_state,
+    ov.order_revenue,
+    ov.freight_cost,
+    ov.items_count,
+    ri.avg_review_score,
+    pi.category_name,
+    pi.category_group,
+    pay.payment_type
+FROM order_base ob
+LEFT JOIN order_value ov ON ob.order_id = ov.order_id
+LEFT JOIN customer_info ci ON ob.customer_id = ci.customer_id
+LEFT JOIN review_info ri ON ob.order_id = ri.order_id
+LEFT JOIN product_info pi ON ob.order_id = pi.order_id
+LEFT JOIN payment_info pay ON ob.order_id = pay.order_id AND pay.rn = 1
+WHERE (pi.rn = 1 OR pi.rn IS NULL);</sql><sql name="SQL 2*">CREATE TABLE seller_summary AS
+SELECT
+    oi.seller_id,
+    ROUND(SUM(oi.price), 2) AS total_revenue,
+    COUNT(DISTINCT oi.order_id) AS total_orders,
+    ROUND(SUM(oi.freight_value), 2) AS total_freight,
+    ROUND(AVG(r.review_score), 2) AS avg_review_score
+FROM order_items oi
+JOIN orders o ON oi.order_id = o.order_id
+LEFT JOIN reviews r ON o.order_id = r.order_id
+WHERE o.order_status = 'delivered'
+GROUP BY oi.seller_id
+ORDER BY total_revenue DESC;</sql><sql name="SQL 3*">SELECT COUNT(DISTINCT customer_unique_id) FROM master_table;
+</sql><current_tab id="0"/></tab_sql></sqlb_project>
