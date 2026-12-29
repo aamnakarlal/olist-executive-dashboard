@@ -2,7 +2,7 @@
 
 A single-page Tableau dashboard built from Olist's relational e-commerce data. It summarises revenue, orders, ratings, and delivery performance for online sales from September 2016 to August 2018, and shows how late deliveries affect customer ratings.
 
-![Overview dashboard](images/overview_dashboard.png)
+![Overview dashboard](Olist_Dashboard.png)
 
 ## Business Problem
 
